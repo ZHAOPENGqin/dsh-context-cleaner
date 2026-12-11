@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Context cleaner",
+    "description": "Clean selected messages out of a single session's model context, and branch a new session from any turn.",
+    "detail": "docs/DETAIL.md"
+  }
+}

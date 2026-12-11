@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "会话管理",
+    "description": "从单个会话的模型上下文中清理选中消息，并从某一轮分叉出一个新会话。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}
