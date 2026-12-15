@@ -8,7 +8,7 @@
   "homepage": "https://github.com/ZHAOPENGqin/dsh-context-cleaner#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ZHAOPENGqin/dsh-context-cleaner.git"
+    "url": "git+https://github.com/ZHAOPENGqin/dsh-context-cleaner.git"
   },
   "bugs": {
     "url": "https://github.com/ZHAOPENGqin/dsh-context-cleaner/issues"
