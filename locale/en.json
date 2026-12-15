@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Context cleaner",
-    "description": "Clean selected messages out of a single session's model context, and branch a new session from any turn.",
+    "description": "Clean selected messages out of a single session's model context in Simple (whole Q&A pairs) or Full mode, oldest- or newest-first, and branch a new session from any turn.",
     "detail": "docs/DETAIL.md"
   }
 }

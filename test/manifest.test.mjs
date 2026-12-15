@@ -40,3 +40,12 @@ test('copy describes branching instead of keeping up to a turn', () => {
   assert.ok(read('docs/DETAIL.zh.md').includes('分叉'))
   assert.ok(JSON.parse(read('locale/zh.json')).meta.description.includes('分叉'))
 })
+
+test('copy describes the simple mode, ordering and context help', () => {
+  const readme = read('README.md')
+  for (const word of ['简单模式', '倒序', '感叹号']) assert.ok(readme.includes(word), word)
+  assert.ok(read('docs/DETAIL.md').includes('Simple mode'))
+  assert.ok(read('docs/DETAIL.zh.md').includes('简单模式'))
+  assert.ok(JSON.parse(read('locale/zh.json')).meta.description.includes('简单'))
+  assert.ok(JSON.parse(read('locale/en.json')).meta.description.includes('Simple'))
+})

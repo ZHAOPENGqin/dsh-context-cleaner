@@ -8,6 +8,10 @@ Injected rows are labelled by source — memory (AGENTS.md), runtime, skills, ti
 
 Select units and remove them from future model requests. The chat transcript keeps the original messages.
 
+The panel header switches between **Simple mode** (the default, remembered) and **Full mode**. In Simple mode each turn's **You sent + DSH reply** is one checkbox, so the smallest removal is one question-and-answer pair; rows in **Other context** stay individually selectable in both modes. Full mode keeps two checkboxes per turn. The order button next to it switches between oldest-first and newest-first turns; the system prompt and memory summary stay at the top and **Other context** stays at the bottom.
+
+The exclamation mark next to **Other context** lists, on hover or focus, what each kind of context in this session means and what removing it does. In short: memory (AGENTS.md), runtime snapshots and the skill catalog are injected again on the next request after removal, so removing superseded copies is what actually saves tokens; removing the latest time snapshot leaves the next ~10 minutes of requests without a current time; removing a compaction summary loses the earlier conversation for good.
+
 A completed turn also offers **Branch a new session from turn N**: the branch icon opens a split preview, turns 1–N go to the new session, turn N+1 and later stay in this one, and this session is left untouched. Removed content travels with the copied prefix, so it stays removed in the new session.
 
 Limits:
