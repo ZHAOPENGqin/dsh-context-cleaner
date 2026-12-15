@@ -652,6 +652,20 @@ test('a selectable simple-mode row is not styled as read-only', async () => {
   assert.equal(rows[0].props.className, 'dsh-context-cleaner-row')
 })
 
+test('a simple-mode row clamps the reply to one line and reveals everything on hover', async () => {
+  const view = makeView({ turns: twoTurns() })
+  const { module, ctx, component } = loadComponent(view)
+  await module.apply(ctx)
+  const tree = component()({ sessionId: 's1', t: (key) => key })
+  const row = collectNodes(tree, node => node.props?.className === 'dsh-context-cleaner-row')
+    .find(node => collectStrings(node).join('|').includes('modal.kind.group'))
+  assert.equal(row.props.title, 'first question\n\nfirst reply')
+  const reply = findNode(row, node => node.props?.className === 'dsh-context-cleaner-reply')
+  assert.ok(reply, 'reply preview is a clamped element')
+  assert.ok(collectStrings(reply).join('').includes('modal.replyPrefix'))
+  assert.match(source, /\.dsh-context-cleaner-reply\s*\{[^}]*-webkit-line-clamp:\s*1/)
+})
+
 test('the apply request carries the display mode', async () => {
   const bodies = []
   const fetchImpl = async (_url, init) => {

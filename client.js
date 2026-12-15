@@ -378,6 +378,10 @@ window.__ModuleLoader__.load({
         grid-column: 2 / -1; font-size: 11px; color: var(--dsw-alias-label-secondary, #4b5563);
         display: flex; gap: 8px; flex-wrap: wrap;
       }
+      .dsh-context-cleaner-reply {
+        min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+        -webkit-line-clamp: 1; display: block;
+      }
       .dsh-context-cleaner-warning { grid-column: 2 / -1; font-size: 11px; color: var(--dsw-alias-state-warning-primary, #9a6700); }
       .dsh-context-cleaner-empty { padding: 28px 8px; text-align: center; color: var(--dsw-alias-label-secondary, #4b5563); }
       .dsh-context-cleaner-footer {
@@ -771,7 +775,7 @@ window.__ModuleLoader__.load({
           if (group.toolCount > 0) meta.push(fmt(t('modal.tools'), { count: group.toolCount, tokens: core.formatTokens(group.toolTokens) }))
           return h('label', {
             key,
-            title: group.text,
+            title: group.replyText.length === 0 ? group.text : `${group.text}\n\n${group.replyText}`,
             className: group.selectable === true
               ? 'dsh-context-cleaner-row'
               : 'dsh-context-cleaner-row dsh-context-cleaner-row-readonly',
@@ -792,7 +796,9 @@ window.__ModuleLoader__.load({
           group.replyText.length === 0 && meta.length === 0
             ? null
             : h('div', { key: 'reply', className: 'dsh-context-cleaner-tools' },
-              group.replyText.length > 0 ? fmt(t('modal.replyPrefix'), { text: group.replyText }) : null,
+              group.replyText.length > 0
+                ? h('span', { className: 'dsh-context-cleaner-reply' }, fmt(t('modal.replyPrefix'), { text: group.replyText }))
+                : null,
               meta.length > 0 ? meta.join(' · ') : null),
           )
         }
