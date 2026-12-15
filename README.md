@@ -2,6 +2,8 @@
 
 会话管理：在单个 DSH 会话内清理模型上下文。
 
+源码：[ZHAOPENGqin/dsh-context-cleaner](https://github.com/ZHAOPENGqin/dsh-context-cleaner)
+
 ## 功能
 
 - 会话输入框旁新增“上下文清理”按钮；
@@ -23,6 +25,14 @@
 - 需要 DSH `0.2.2-rc.5`，兼容范围 `<0.3.0`。
 
 ## 安装
+
+### 从 npm / 插件市场安装
+
+- 在 DSH 的 **Plugins → Add plugin** 中输入 `dsh-context-cleaner`；
+- 或添加插件市场索引后，在 **Discover** 中搜索 `Context cleaner` / `会话管理`；
+- 或使用 CLI：`dsh plugin --profile <profile> add dsh-context-cleaner`。
+
+### 本地开发
 
 在 DSH 的 Plugins 页面添加本地插件目录，或使用 `plugin_manager` 的 `install_bundle`，target 指向本目录。
 
