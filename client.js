@@ -286,28 +286,26 @@ window.__ModuleLoader__.load({
         padding: 4px 0 6px;
       }
       .dsh-context-cleaner-turn-label { flex: 1; }
-      .dsh-context-cleaner-help-wrap { position: relative; display: inline-flex; }
+      .dsh-context-cleaner-help-zone { display: block; }
       .dsh-context-cleaner-help {
         display: inline-flex; align-items: center; justify-content: center;
         width: 18px; height: 18px; padding: 0; border-radius: 999px;
-        border: 1px solid var(--dsw-alias-border-l1, #d0d7de);
-        background: transparent; color: var(--dsw-alias-label-secondary, #4b5563);
-        font-size: 11px; font-weight: 700; line-height: 1; cursor: help;
+        border: 1px solid var(--dsw-alias-label-primary, #1f2328);
+        background: var(--dsw-alias-bg-layer-3, #eef2f7); color: var(--dsw-alias-label-primary, #1f2328);
+        font-size: 11px; font-weight: 800; line-height: 1; cursor: help;
       }
       .dsh-context-cleaner-help:hover, .dsh-context-cleaner-help:focus-visible {
-        color: var(--dsw-alias-label-primary, #1f2328);
-        background: var(--dsw-alias-bg-layer-2, #f6f8fa);
+        background: var(--dsw-alias-interactive-bg-hover, #eef2f7);
       }
-      .dsh-context-cleaner-popover {
-        position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 2;
-        width: max-content; max-width: min(440px, 70vw); padding: 10px 12px;
+      .dsh-context-cleaner-help-panel {
+        margin: 0 0 8px; padding: 10px 12px;
         border: 1px solid var(--dsw-alias-border-l1, #d0d7de); border-radius: 10px;
-        background: var(--dsw-alias-bg-layer-1, #ffffff); color: var(--dsw-alias-label-primary, #1f2328);
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); font-size: 12px; line-height: 1.5; text-align: left;
+        background: var(--dsw-alias-bg-layer-2, #f6f8fa); color: var(--dsw-alias-label-primary, #1f2328);
+        font-size: 12px; line-height: 1.5; text-align: left;
       }
-      .dsh-context-cleaner-popover-title { font-weight: 600; margin-bottom: 6px; }
-      .dsh-context-cleaner-popover-entry { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin-top: 6px; }
-      .dsh-context-cleaner-popover-risk { grid-column: 2; color: var(--dsw-alias-label-secondary, #4b5563); }
+      .dsh-context-cleaner-help-title { font-weight: 600; margin-bottom: 6px; }
+      .dsh-context-cleaner-help-entry { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin-top: 6px; }
+      .dsh-context-cleaner-help-risk { grid-column: 2; color: var(--dsw-alias-label-secondary, #4b5563); }
       .dsh-context-cleaner-turn-into {
         box-shadow: inset 2px 0 0 var(--dsw-alias-state-business-primary, #1d4ed8);
         padding-left: 8px;
@@ -509,7 +507,6 @@ window.__ModuleLoader__.load({
         const closeRef = React.useRef(null)
         const selectedRef = React.useRef(selected)
         const modeRef = React.useRef(mode)
-        const helpRef = React.useRef(null)
         React.useEffect(() => {
           selectedRef.current = selected
         }, [selected])
@@ -859,45 +856,33 @@ window.__ModuleLoader__.load({
           return null
         }
 
-        /** Fixed placement outside the scrolling body: below the button in the upper half of the viewport, above it otherwise. */
-        function helpPopoverStyle() {
-          const rect = helpRef.current?.getBoundingClientRect?.()
-          if (rect === undefined) return undefined
-          const right = Math.max(8, globalThis.innerWidth - rect.right)
-          return rect.top < globalThis.innerHeight / 2
-            ? { position: 'fixed', top: rect.bottom + 8, right }
-            : { position: 'fixed', bottom: globalThis.innerHeight - rect.top + 8, right }
-        }
-
-        /** The hover help next to "other context": what each kind is and what removal does. */
+        /** The "other context" header with its hover help; the help expands in flow and pushes the rows down. */
         function renderHelp() {
           const entries = core.helpEntriesFor(view?.sessionUnits ?? [])
-          return h('span', {
-            ref: helpRef,
-            className: 'dsh-context-cleaner-help-wrap',
+          return h('div', {
+            className: 'dsh-context-cleaner-help-zone',
             onMouseEnter: () => setHelpOpen(true),
             onMouseLeave: () => setHelpOpen(false),
           },
-            h('button', {
-              type: 'button',
-              className: 'dsh-context-cleaner-help',
-              'aria-label': t('help.label'),
-              'aria-describedby': 'dsh-context-cleaner-help',
-              onFocus: () => setHelpOpen(true),
-              onBlur: () => setHelpOpen(false),
-            }, '!'),
+            h('header', { className: 'dsh-context-cleaner-turn-head' },
+              h('span', { className: 'dsh-context-cleaner-turn-label' }, t('modal.sessionContext')),
+              h('button', {
+                type: 'button',
+                className: 'dsh-context-cleaner-help',
+                'aria-label': t('help.label'),
+                'aria-describedby': helpOpen ? 'dsh-context-cleaner-help' : undefined,
+                'aria-expanded': helpOpen,
+                onFocus: () => setHelpOpen(true),
+                onBlur: () => setHelpOpen(false),
+              }, '!'),
+            ),
             helpOpen
-              ? h('div', {
-                id: 'dsh-context-cleaner-help',
-                role: 'tooltip',
-                className: 'dsh-context-cleaner-popover',
-                style: helpPopoverStyle(),
-              },
-                h('div', { className: 'dsh-context-cleaner-popover-title' }, t('help.title')),
-                ...entries.map(key => h('div', { key, className: 'dsh-context-cleaner-popover-entry' },
+              ? h('div', { id: 'dsh-context-cleaner-help', role: 'tooltip', className: 'dsh-context-cleaner-help-panel' },
+                h('div', { className: 'dsh-context-cleaner-help-title' }, t('help.title')),
+                ...entries.map(key => h('div', { key, className: 'dsh-context-cleaner-help-entry' },
                   h('span', { className: 'dsh-context-cleaner-badge', 'data-kind': key }, badgeOf(HELP_BADGES[key], t)),
                   h('span', null, t(`help.${key}.meaning`)),
-                  h('span', { className: 'dsh-context-cleaner-popover-risk' }, t(`help.${key}.risk`)),
+                  h('span', { className: 'dsh-context-cleaner-help-risk' }, t(`help.${key}.risk`)),
                 )),
               )
               : null,
@@ -1010,9 +995,7 @@ window.__ModuleLoader__.load({
             ...renderTurnList(view.turns),
             listedUnits.length > 0 || foldTimes
               ? h('section', { className: 'dsh-context-cleaner-turn' },
-                h('header', { className: 'dsh-context-cleaner-turn-head' },
-                  h('span', { className: 'dsh-context-cleaner-turn-label' }, t('modal.sessionContext')),
-                  renderHelp()),
+                renderHelp(),
                 branchTurn === null ? null : h('span', { className: 'dsh-context-cleaner-tag' }, t('branch.into')),
                 ...listedUnits.map((unit, index) => renderUnit(unit, `session-${unit.id}-${index}`, branchTurn !== null)),
                 foldTimes

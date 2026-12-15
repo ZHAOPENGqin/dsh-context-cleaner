@@ -604,10 +604,13 @@ test('the other-context header shows a help icon that opens the list of kinds', 
   const icon = findNode(closedTree, node => node.props?.className === 'dsh-context-cleaner-help')
 
   assert.ok(icon, 'help icon rendered')
-  assert.equal(icon.props['aria-describedby'], 'dsh-context-cleaner-help')
+  assert.equal(icon.props['aria-describedby'], undefined)
+  assert.equal(icon.props['aria-expanded'], false)
   assert.equal(findNode(closedTree, node => node.props?.role === 'tooltip'), undefined)
-  findNode(closedTree, node => node.props?.className === 'dsh-context-cleaner-help-wrap').props.onMouseEnter()
+  findNode(closedTree, node => node.props?.className === 'dsh-context-cleaner-help-zone').props.onMouseEnter()
   assert.equal(closed.setters[12], true)
+  findNode(closedTree, node => node.props?.className === 'dsh-context-cleaner-help-zone').props.onMouseLeave()
+  assert.equal(closed.setters[12], false)
   icon.props.onBlur()
   assert.equal(closed.setters[12], false)
 
@@ -708,20 +711,26 @@ test('the generic help entry uses the generic context badge', async () => {
   assert.deepEqual(collectStrings(badges[0]), ['modal.kind.context'])
 })
 
-test('the help popover is positioned against the viewport when the button rect is known', async () => {
+test('the help opens inline under the header instead of floating over the rows', async () => {
   const view = makeView({ sessionUnits: [
     makeView().sessionUnits[0],
     { id: 21, kind: 'context', sourceKind: 'skill-catalog', text: 'skills', tokens: 50, selectable: true },
   ] })
   const open = helpTree(view, true)
   await open.module.apply(open.ctx)
-  const popoverOf = () => findNode(open.component()({ sessionId: 's1', t: (key) => key }), node => node.props?.role === 'tooltip')
-  fakeRect = { top: 200, bottom: 218, left: 600, right: 618 }
-  const below = popoverOf()
-  assert.equal(below.props.style.position, 'fixed')
-  assert.equal(below.props.style.top, 226)
-  fakeRect = { top: 700, bottom: 718, left: 600, right: 618 }
-  const above = popoverOf()
-  assert.equal(above.props.style.bottom, 208)
-  fakeRect = { top: 200, bottom: 218, left: 600, right: 618 }
+  const tree = open.component()({ sessionId: 's1', t: (key) => key })
+  const section = collectNodes(tree, node => isTurnSection(node.props?.className))
+    .find(node => collectStrings(node).join('|').includes('modal.sessionContext'))
+  const [zone] = section.children
+  const firstRow = section.children.find(child => child !== null && child !== zone)
+  assert.equal(zone.props.className, 'dsh-context-cleaner-help-zone')
+  const help = findNode(zone, node => node.props?.role === 'tooltip')
+  assert.ok(help, 'help block sits inside the zone above the rows')
+  assert.notEqual(help.props.style?.position, 'fixed')
+  assert.ok(collectNodes(firstRow, node => node.props?.type === 'checkbox').length > 0, 'rows follow the zone')
+  assert.doesNotMatch(source, /\.dsh-context-cleaner-help-panel\s*\{[^}]*position:\s*(fixed|absolute)/)
+})
+
+test('the help icon uses the strong text colour', async () => {
+  assert.match(source, /\.dsh-context-cleaner-help\s*\{[^}]*color:\s*var\(--dsw-alias-label-primary/)
 })
