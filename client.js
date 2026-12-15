@@ -82,6 +82,20 @@ window.__ModuleLoader__.load({
         'order.hint': '切换会话的新旧顺序；其他上下文始终在底部。',
         'modal.kind.group': '一组问答',
         'modal.replyPrefix': 'DSH 回复：{text}',
+        'help.label': '这些上下文是什么',
+        'help.title': '其他上下文：含义与删除后果',
+        'help.memory.meaning': '从 ~/.dsh/AGENTS.md、项目 AGENTS.md 等文件加载的工作区指令，告诉模型本项目的规范和约束。',
+        'help.memory.risk': '下一次请求时 DSH 会重新读取这些文件并再次注入，不会丢失，但也省不下 tokens。',
+        'help.runtime.meaning': 'DSH 在每次请求前注入的运行环境快照：工作目录、文件权限、当前版本等；新版会取代旧版。',
+        'help.runtime.risk': '最新一份会在下一次请求时重新注入；删除被取代的旧快照是安全的，能真正节省 tokens。',
+        'help.skills.meaning': '当前可用技能的名称与摘要清单，模型据此决定是否加载某个技能。',
+        'help.skills.risk': '最新一份会在下一次请求时重新注入；删除被取代的旧清单是安全的。',
+        'help.time.meaning': '每步请求前采样的当前时间、时区和距上一条消息的间隔。',
+        'help.time.risk': '删除最近一条后，约 10 分钟内的请求看不到当前时间，模型对日期和耗时的判断可能出错；更早的快照可以安全删除。',
+        'help.compaction.meaning': '上下文压缩后替代早期对话的摘要。',
+        'help.compaction.risk': '被压缩的早期对话已不在模型上下文里，删除摘要等于永久失去这部分记忆；主聊天记录不受影响。',
+        'help.context.meaning': '由其他插件或系统注入的提示内容。',
+        'help.context.risk': '取决于来源：有的会在下次请求时重新注入，有的不会；删除后模型将失去这部分信息。',
         'modal.errorCodes.invalid-body': '请求无效，请刷新后重试。',
         'modal.errorCodes.agent-not-live': '会话当前没有运行中的 agent。',
         'modal.errorCodes.busy': '会话正在忙，请稍后重试。',
@@ -168,6 +182,20 @@ window.__ModuleLoader__.load({
         'order.hint': 'Switch between oldest-first and newest-first turns; other context stays at the bottom.',
         'modal.kind.group': 'Q&A pair',
         'modal.replyPrefix': 'DSH reply: {text}',
+        'help.label': 'What these contexts are',
+        'help.title': 'Other context: meaning and effect of removal',
+        'help.memory.meaning': 'Workspace instructions loaded from ~/.dsh/AGENTS.md, the project AGENTS.md and similar files; they tell the model the rules of this project.',
+        'help.memory.risk': 'DSH re-reads those files and injects them again on the next request, so nothing is lost, but no tokens are saved either.',
+        'help.runtime.meaning': 'A snapshot of the running environment injected before every request: working directory, file permissions, current version and so on; a newer snapshot replaces older ones.',
+        'help.runtime.risk': 'The latest snapshot is injected again on the next request; removing superseded snapshots is safe and does save tokens.',
+        'help.skills.meaning': 'The names and summaries of the skills currently available; the model uses it to decide whether to load a skill.',
+        'help.skills.risk': 'The latest catalog is injected again on the next request; removing superseded catalogs is safe.',
+        'help.time.meaning': 'The current time, time zone and elapsed time since the previous message, sampled before each step.',
+        'help.time.risk': 'After the latest one is removed, requests for about 10 minutes see no current time, so dates and durations may be misjudged; older snapshots can be removed safely.',
+        'help.compaction.meaning': 'The summary that replaced earlier conversation after a context compaction.',
+        'help.compaction.risk': 'The earlier conversation it condensed is no longer in the model context, so removing the summary loses it for good; the chat transcript is unaffected.',
+        'help.context.meaning': 'Prompt content injected by another plugin or by the system.',
+        'help.context.risk': 'It depends on the source: some are injected again on the next request, some are not; the model loses this information once removed.',
         'modal.errorCodes.invalid-body': 'Invalid request. Refresh and try again.',
         'modal.errorCodes.agent-not-live': 'The session has no live agent.',
         'modal.errorCodes.busy': 'The session is busy. Try again later.',
@@ -258,6 +286,28 @@ window.__ModuleLoader__.load({
         padding: 4px 0 6px;
       }
       .dsh-context-cleaner-turn-label { flex: 1; }
+      .dsh-context-cleaner-help-wrap { position: relative; display: inline-flex; }
+      .dsh-context-cleaner-help {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 18px; height: 18px; padding: 0; border-radius: 999px;
+        border: 1px solid var(--dsw-alias-border-l1, #d0d7de);
+        background: transparent; color: var(--dsw-alias-label-secondary, #4b5563);
+        font-size: 11px; font-weight: 700; line-height: 1; cursor: help;
+      }
+      .dsh-context-cleaner-help:hover, .dsh-context-cleaner-help:focus-visible {
+        color: var(--dsw-alias-label-primary, #1f2328);
+        background: var(--dsw-alias-bg-layer-2, #f6f8fa);
+      }
+      .dsh-context-cleaner-popover {
+        position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 2;
+        width: max-content; max-width: min(440px, 70vw); padding: 10px 12px;
+        border: 1px solid var(--dsw-alias-border-l1, #d0d7de); border-radius: 10px;
+        background: var(--dsw-alias-bg-layer-1, #ffffff); color: var(--dsw-alias-label-primary, #1f2328);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); font-size: 12px; line-height: 1.5; text-align: left;
+      }
+      .dsh-context-cleaner-popover-title { font-weight: 600; margin-bottom: 6px; }
+      .dsh-context-cleaner-popover-entry { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin-top: 6px; }
+      .dsh-context-cleaner-popover-risk { grid-column: 2; color: var(--dsw-alias-label-secondary, #4b5563); }
       .dsh-context-cleaner-turn-into {
         box-shadow: inset 2px 0 0 var(--dsw-alias-state-business-primary, #1d4ed8);
         padding-left: 8px;
@@ -409,6 +459,16 @@ window.__ModuleLoader__.load({
     function badgeOf(unit, t) {
       const badge = SOURCE_BADGES[unit.sourceKind]
       return t(badge === undefined ? `modal.kind.${unit.kind}` : `modal.kind.${badge}`)
+    }
+
+    /** Badge lookup for each help entry key. */
+    const HELP_BADGES = {
+      memory: { sourceKind: 'agent-instructions' },
+      runtime: { sourceKind: 'runtime-context' },
+      skills: { sourceKind: 'skill-catalog' },
+      time: { sourceKind: 'time-context' },
+      compaction: { kind: 'compaction' },
+      context: {},
     }
 
     /** Resolve the plugin's translate function. */
@@ -564,6 +624,10 @@ window.__ModuleLoader__.load({
           if (!open) return undefined
           function onKey(event) {
             if (event.key !== 'Escape') return
+            if (helpOpen) {
+              setHelpOpen(false)
+              return
+            }
             if (branchTurn !== null) {
               setBranchTurn(null)
               return
@@ -573,7 +637,7 @@ window.__ModuleLoader__.load({
           }
           document.addEventListener('keydown', onKey)
           return () => document.removeEventListener('keydown', onKey)
-        }, [open, confirming, branchTurn])
+        }, [open, confirming, branchTurn, helpOpen])
 
         React.useEffect(() => {
           if (open) closeRef.current?.focus?.()
@@ -781,6 +845,35 @@ window.__ModuleLoader__.load({
           return null
         }
 
+        /** The hover help next to "other context": what each kind is and what removal does. */
+        function renderHelp() {
+          const entries = core.helpEntriesFor(view?.sessionUnits ?? [])
+          return h('span', {
+            className: 'dsh-context-cleaner-help-wrap',
+            onMouseEnter: () => setHelpOpen(true),
+            onMouseLeave: () => setHelpOpen(false),
+          },
+            h('button', {
+              type: 'button',
+              className: 'dsh-context-cleaner-help',
+              'aria-label': t('help.label'),
+              'aria-describedby': 'dsh-context-cleaner-help',
+              onFocus: () => setHelpOpen(true),
+              onBlur: () => setHelpOpen(false),
+            }, '!'),
+            helpOpen
+              ? h('div', { id: 'dsh-context-cleaner-help', role: 'tooltip', className: 'dsh-context-cleaner-popover' },
+                h('div', { className: 'dsh-context-cleaner-popover-title' }, t('help.title')),
+                ...entries.map(key => h('div', { key, className: 'dsh-context-cleaner-popover-entry' },
+                  h('span', { className: 'dsh-context-cleaner-badge', 'data-kind': key }, badgeOf(HELP_BADGES[key], t)),
+                  h('span', null, t(`help.${key}.meaning`)),
+                  h('span', { className: 'dsh-context-cleaner-popover-risk' }, t(`help.${key}.risk`)),
+                )),
+              )
+              : null,
+          )
+        }
+
         /** The one-line header shown while previewing a cut. */
         function renderBranchPreview(cut) {
           return h('div', { className: 'dsh-context-cleaner-preview-head' },
@@ -888,7 +981,8 @@ window.__ModuleLoader__.load({
             listedUnits.length > 0 || foldTimes
               ? h('section', { className: 'dsh-context-cleaner-turn' },
                 h('header', { className: 'dsh-context-cleaner-turn-head' },
-                  h('span', { className: 'dsh-context-cleaner-turn-label' }, t('modal.sessionContext'))),
+                  h('span', { className: 'dsh-context-cleaner-turn-label' }, t('modal.sessionContext')),
+                  renderHelp()),
                 branchTurn === null ? null : h('span', { className: 'dsh-context-cleaner-tag' }, t('branch.into')),
                 ...listedUnits.map((unit, index) => renderUnit(unit, `session-${unit.id}-${index}`, branchTurn !== null)),
                 foldTimes

@@ -575,3 +575,53 @@ test('switching the mode clears the selection and persists the choice', async ()
   assert.deepEqual([...setters[5]], [])
   assert.deepEqual(stored, [['dsh-context-cleaner.mode', 'full']])
 })
+
+const helpTree = (view, open) => loadComponent(view, true, { 12: open })
+
+test('the other-context header shows a help icon that opens the list of kinds', async () => {
+  const view = makeView({ sessionUnits: [
+    makeView().sessionUnits[0],
+    { id: 21, kind: 'context', sourceKind: 'skill-catalog', text: 'skills', tokens: 50, selectable: true, sourceCount: 45 },
+  ] })
+  const closed = helpTree(view, false)
+  await closed.module.apply(closed.ctx)
+  const closedTree = closed.component()({ sessionId: 's1', t: (key) => key })
+  const icon = findNode(closedTree, node => node.props?.className === 'dsh-context-cleaner-help')
+
+  assert.ok(icon, 'help icon rendered')
+  assert.equal(icon.props['aria-describedby'], 'dsh-context-cleaner-help')
+  assert.equal(findNode(closedTree, node => node.props?.role === 'tooltip'), undefined)
+  findNode(closedTree, node => node.props?.className === 'dsh-context-cleaner-help-wrap').props.onMouseEnter()
+  assert.equal(closed.setters[12], true)
+  icon.props.onBlur()
+  assert.equal(closed.setters[12], false)
+
+  const open = helpTree(view, true)
+  await open.module.apply(open.ctx)
+  const popover = findNode(open.component()({ sessionId: 's1', t: (key) => key }), node => node.props?.role === 'tooltip')
+  const joined = collectStrings(popover).join('\n')
+  for (const key of ['help.title', 'help.memory.meaning', 'help.memory.risk', 'help.skills.meaning', 'help.skills.risk']) {
+    assert.ok(joined.includes(key), key)
+  }
+  assert.equal(joined.includes('help.time.meaning'), false, 'absent kinds are not listed')
+})
+
+test('an unknown context kind gets the generic help entry', async () => {
+  const view = makeView({
+    memory: null,
+    sessionUnits: [{ id: 31, kind: 'context', sourceKind: 'some-future-context', text: 'x', tokens: 1, selectable: true }],
+  })
+  const open = helpTree(view, true)
+  await open.module.apply(open.ctx)
+  const joined = collectStrings(open.component()({ sessionId: 's1', t: (key) => key })).join('\n')
+  assert.ok(joined.includes('help.context.meaning'))
+  assert.equal(joined.includes('help.memory.meaning'), false)
+})
+
+test('no help icon without other-context rows', async () => {
+  const view = makeView({ memory: null, sessionUnits: [] })
+  const { module, ctx, component } = loadComponent(view)
+  await module.apply(ctx)
+  const tree = component()({ sessionId: 's1', t: (key) => key })
+  assert.equal(findNode(tree, node => node.props?.className === 'dsh-context-cleaner-help'), undefined)
+})
