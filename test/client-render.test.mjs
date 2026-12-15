@@ -48,16 +48,24 @@ function createReact(view, open, overrides = {}) {
     false,
     null,
     false,
+    'simple',
+    'asc',
+    false,
   ]
   let index = 0
   const setters = {}
+  const values = []
   return {
     createElement: (type, props, ...children) => ({ type, props, children }),
     useState: () => {
       const position = index
       const value = position in overrides ? overrides[position] : primed[position] ?? null
+      values[position] = value
       index += 1
-      return [value, (next) => { setters[position] = next }]
+      return [value, (next) => {
+        values[position] = typeof next === 'function' ? next(values[position]) : next
+        setters[position] = values[position]
+      }]
     },
     useEffect: () => {},
     useRef: (initial) => ({ current: initial ?? null }),
@@ -66,7 +74,7 @@ function createReact(view, open, overrides = {}) {
   }
 }
 
-function loadComponent(view, open = true, overrides = {}) {
+function loadComponent(view, open = true, overrides = {}, storage = undefined) {
   const React = createReact(view, open, overrides)
   let definition
   const window = { __ModuleLoader__: { load: (value) => { definition = value } } }
@@ -77,6 +85,7 @@ function loadComponent(view, open = true, overrides = {}) {
     fetch: async () => ({ ok: true, json: async () => ({}) }),
     setTimeout,
     clearTimeout,
+    localStorage: storage,
   }, { filename: 'client.js' })
 
   const core = {
@@ -95,6 +104,19 @@ function loadComponent(view, open = true, overrides = {}) {
     childIdOf: () => undefined,
     summarizeBranch: realCore.summarizeBranch,
     branchErrorKey: realCore.branchErrorKey,
+    sortTurns: realCore.sortTurns,
+    cutIndex: realCore.cutIndex,
+    groupTurnUnits: realCore.groupTurnUnits,
+    toggleGroup: realCore.toggleGroup,
+    readPreference: realCore.readPreference,
+    writePreference: realCore.writePreference,
+    readMode: realCore.readMode,
+    readOrder: realCore.readOrder,
+    helpEntriesFor: realCore.helpEntriesFor,
+    DEFAULT_MODE: realCore.DEFAULT_MODE,
+    DEFAULT_ORDER: realCore.DEFAULT_ORDER,
+    MODE_KEY: realCore.MODE_KEY,
+    ORDER_KEY: realCore.ORDER_KEY,
   }
 
   const requireFn = (name) => {
@@ -454,4 +476,102 @@ test('prefix rows that enter the new session are labelled too', async () => {
   const into = collectStrings(tree).filter(text => text === 'branch.into')
 
   assert.ok(into.length >= 4, `expected kept turns + system + other context, got ${into.length}`)
+})
+
+const twoTurns = () => [
+  {
+    turn: 1,
+    turnEndSeq: 101,
+    units: [
+      { id: 11, kind: 'user', text: 'first question', tokens: 10, selectable: true },
+      { id: 12, kind: 'assistant', text: 'first reply', tokens: 100, stepCount: 2, toolCount: 1, toolTokens: 5, selectable: true },
+    ],
+  },
+  {
+    turn: 2,
+    turnEndSeq: 102,
+    units: [
+      { id: 21, kind: 'user', text: 'second question', tokens: 10, selectable: true },
+      { id: 22, kind: 'assistant', text: 'second reply', tokens: 100, selectable: true },
+    ],
+  },
+]
+
+const isTurnSection = (className) =>
+  className === 'dsh-context-cleaner-turn' || className?.startsWith('dsh-context-cleaner-turn ')
+const turnSections = (tree) => collectNodes(tree, node =>
+  isTurnSection(node.props?.className) || node.props?.className === 'dsh-context-cleaner-cut')
+
+const sectionKey = (node) => (node.props.className === 'dsh-context-cleaner-cut' ? 'cut' : node.props.key ?? 'session')
+
+test('simple mode renders one checkbox per turn with the question and the reply', async () => {
+  const view = makeView({ turns: twoTurns() })
+  const { module, ctx, component } = loadComponent(view)
+  await module.apply(ctx)
+
+  const tree = component()({ sessionId: 's1', t: (key) => key })
+  const boxes = collectNodes(tree, node => node.props?.type === 'checkbox')
+  const joined = collectStrings(tree).join('\n')
+
+  assert.equal(boxes.length, 3, 'two turns plus the other-context row')
+  assert.ok(joined.includes('modal.kind.group'), 'group badge')
+  assert.ok(joined.includes('modal.replyPrefix'), 'reply preview')
+  assert.ok(joined.includes('modal.steps'), 'step count of the merged reply')
+})
+
+test('checking a simple-mode row selects every unit of the turn', async () => {
+  const view = makeView({ turns: twoTurns() })
+  const { module, ctx, component, setters } = loadComponent(view)
+  await module.apply(ctx)
+
+  const tree = component()({ sessionId: 's1', t: (key) => key })
+  const box = collectNodes(tree, node => node.props?.type === 'checkbox')[0]
+  box.props.onChange()
+
+  assert.deepEqual([...setters[5]].sort(), [11, 12])
+})
+
+test('full mode keeps two checkboxes per turn', async () => {
+  const view = makeView({ turns: twoTurns() })
+  const { module, ctx, component } = loadComponent(view, true, { 10: 'full' })
+  await module.apply(ctx)
+
+  const boxes = collectNodes(component()({ sessionId: 's1', t: (key) => key }), node => node.props?.type === 'checkbox')
+  assert.equal(boxes.length, 5)
+})
+
+test('descending order lists the newest turn first and keeps other context last', async () => {
+  const view = makeView({ turns: twoTurns() })
+  const { module, ctx, component } = loadComponent(view, true, { 11: 'desc' })
+  await module.apply(ctx)
+
+  const tree = component()({ sessionId: 's1', t: (key) => key })
+  const sections = collectNodes(tree, node => isTurnSection(node.props?.className))
+  assert.deepEqual(sections.map(sectionKey), ['turn-2', 'turn-1', 'session'])
+  assert.ok(collectStrings(sections[2]).join('\n').includes('modal.sessionContext'), 'other context is the last section')
+})
+
+test('the cut line follows the last kept turn in either order', async () => {
+  for (const [order, expected] of [['asc', 1], ['desc', 2]]) {
+    const view = makeView({ turns: twoTurns() })
+    const { module, ctx, component } = loadComponent(view, true, { 8: view.turns[0], 11: order })
+    await module.apply(ctx)
+
+    const sections = turnSections(component()({ sessionId: 's1', t: (key) => key }))
+    assert.equal(sections[expected].props.className, 'dsh-context-cleaner-cut', order)
+  }
+})
+
+test('switching the mode clears the selection and persists the choice', async () => {
+  const stored = []
+  const storage = { getItem: () => null, setItem: (key, value) => stored.push([key, value]) }
+  const view = makeView({ turns: twoTurns() })
+  const { module, ctx, component, setters } = loadComponent(view, true, { 5: new Set([11]) }, storage)
+  await module.apply(ctx)
+
+  const tree = component()({ sessionId: 's1', t: (key) => key })
+  findNode(tree, node => node.props?.['data-mode'] === 'full').props.onClick()
+
+  assert.deepEqual([...setters[5]], [])
+  assert.deepEqual(stored, [['dsh-context-cleaner.mode', 'full']])
 })

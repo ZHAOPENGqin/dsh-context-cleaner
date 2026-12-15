@@ -74,6 +74,14 @@ window.__ModuleLoader__.load({
         'branch.error.migration': '原会话需要先打开并完成格式迁移，才能分叉。',
         'branch.error.failed': '创建分叉会话失败，请重试。',
         'branch.error.unsupported': '当前 DSH 版本不支持从指定轮次分叉，请升级后再试。',
+        'mode.simple': '简单',
+        'mode.full': '完全',
+        'mode.hint': '简单模式按一问一答整组移除；完全模式可分别选择。',
+        'order.toDesc': '倒序',
+        'order.toAsc': '正序',
+        'order.hint': '切换会话的新旧顺序；其他上下文始终在底部。',
+        'modal.kind.group': '一组问答',
+        'modal.replyPrefix': 'DSH 回复：{text}',
         'modal.errorCodes.invalid-body': '请求无效，请刷新后重试。',
         'modal.errorCodes.agent-not-live': '会话当前没有运行中的 agent。',
         'modal.errorCodes.busy': '会话正在忙，请稍后重试。',
@@ -152,6 +160,14 @@ window.__ModuleLoader__.load({
         'branch.error.migration': 'Open the original session and finish its format migration before branching.',
         'branch.error.failed': 'Could not create the branch. Try again.',
         'branch.error.unsupported': 'This DSH version cannot branch from a chosen turn. Upgrade and try again.',
+        'mode.simple': 'Simple',
+        'mode.full': 'Full',
+        'mode.hint': 'Simple mode removes a question and its reply together; Full mode selects them separately.',
+        'order.toDesc': 'Newest first',
+        'order.toAsc': 'Oldest first',
+        'order.hint': 'Switch between oldest-first and newest-first turns; other context stays at the bottom.',
+        'modal.kind.group': 'Q&A pair',
+        'modal.replyPrefix': 'DSH reply: {text}',
         'modal.errorCodes.invalid-body': 'Invalid request. Refresh and try again.',
         'modal.errorCodes.agent-not-live': 'The session has no live agent.',
         'modal.errorCodes.busy': 'The session is busy. Try again later.',
@@ -200,6 +216,21 @@ window.__ModuleLoader__.load({
         font-size: 20px; line-height: 1; cursor: pointer; padding: 2px 4px;
       }
       .dsh-context-cleaner-close:hover { color: var(--dsw-alias-label-primary, #1f2328); }
+      .dsh-context-cleaner-head-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+      .dsh-context-cleaner-segment { display: inline-flex; border: 1px solid var(--dsw-alias-border-l1, #d0d7de); border-radius: 7px; overflow: hidden; }
+      .dsh-context-cleaner-segment button {
+        border: 0; background: transparent; color: var(--dsw-alias-label-secondary, #4b5563);
+        font-size: 12px; padding: 3px 10px; cursor: pointer;
+      }
+      .dsh-context-cleaner-segment button[aria-pressed="true"] {
+        background: var(--dsw-alias-state-business-primary, #1d4ed8); color: #fff;
+      }
+      .dsh-context-cleaner-sort {
+        display: inline-flex; align-items: center; gap: 4px;
+        border: 1px solid var(--dsw-alias-border-l1, #d0d7de); border-radius: 7px;
+        background: var(--dsw-alias-bg-layer-2, #f6f8fa); color: var(--dsw-alias-label-primary, #1f2328);
+        font-size: 12px; padding: 3px 10px; cursor: pointer;
+      }
       .dsh-context-cleaner-body { overflow: auto; padding: 8px 20px 4px; }
       .dsh-context-cleaner-system {
         margin: 8px 0 10px; padding: 10px 12px; border-radius: 9px;
@@ -406,6 +437,9 @@ window.__ModuleLoader__.load({
         const [branching, setBranching] = React.useState(false)
         const [branchTurn, setBranchTurn] = React.useState(null)
         const [timeOpen, setTimeOpen] = React.useState(false)
+        const [mode, setModeState] = React.useState(() => core.readMode(globalThis.localStorage))
+        const [order, setOrderState] = React.useState(() => core.readOrder(globalThis.localStorage))
+        const [helpOpen, setHelpOpen] = React.useState(false)
         const triggerRef = React.useRef(null)
         const branchingRef = React.useRef(false)
         const closeRef = React.useRef(null)
@@ -468,6 +502,21 @@ window.__ModuleLoader__.load({
         function toggle(unit) {
           if (unit.selectable !== true) return
           setSelected(previous => core.toggleUnit(previous, unit.id))
+        }
+
+        /** Switch the display mode; a half-group selection would be meaningless afterwards. */
+        function setMode(next) {
+          core.writePreference(globalThis.localStorage, core.MODE_KEY, next)
+          setModeState(next)
+          setSelected(new Set())
+          selectedRef.current = new Set()
+          setBranchTurn(null)
+        }
+
+        /** Switch between oldest-first and newest-first turns. */
+        function setOrder(next) {
+          core.writePreference(globalThis.localStorage, core.ORDER_KEY, next)
+          setOrderState(next)
         }
 
         async function applySelected() {
@@ -640,6 +689,42 @@ window.__ModuleLoader__.load({
           )
         }
 
+        /** One merged row per turn in simple mode: the question and its reply are removed together. */
+        function renderGroupRow(turn, key, locked = false) {
+          const group = core.groupTurnUnits(turn)
+          const checked = group.ids.length > 0 && group.ids.every(id => selected.has(id))
+          const disabled = locked || group.selectable !== true
+          const meta = []
+          if (group.stepCount > 1) meta.push(fmt(t('modal.steps'), { count: group.stepCount }))
+          if (group.toolCount > 0) meta.push(fmt(t('modal.tools'), { count: group.toolCount, tokens: core.formatTokens(group.toolTokens) }))
+          return h('label', {
+            key,
+            title: group.text,
+            className: group.selectable === true
+              ? 'dsh-context-cleaner-row dsh-context-cleaner-row-readonly'
+              : 'dsh-context-cleaner-row',
+          },
+          h('input', {
+            key: 'check',
+            type: 'checkbox',
+            className: 'dsh-context-cleaner-check',
+            checked,
+            disabled,
+            onChange: () => setSelected(previous => core.toggleGroup(previous, group.ids)),
+            'aria-label': `${t('modal.kind.group')} ${group.text}`,
+          }),
+          h('span', { key: 'badge', className: 'dsh-context-cleaner-badge', 'data-kind': 'group' }, t('modal.kind.group')),
+          h('span', { key: 'text', className: 'dsh-context-cleaner-text' }, group.text || t('modal.emptyText')),
+          h('span', { key: 'tokens', className: 'dsh-context-cleaner-tokens' },
+            fmt(t('modal.tokens'), { tokens: core.formatTokens(group.tokens) })),
+          group.replyText.length === 0 && meta.length === 0
+            ? null
+            : h('div', { key: 'reply', className: 'dsh-context-cleaner-tools' },
+              group.replyText.length > 0 ? fmt(t('modal.replyPrefix'), { text: group.replyText }) : null,
+              meta.length > 0 ? meta.join(' · ') : null),
+          )
+        }
+
         /** The branch entry button shown on one completed turn. */
         function renderBranchButton(turn) {
           const label = fmt(t('branch.entry'), { turn: turn.turn })
@@ -674,19 +759,19 @@ window.__ModuleLoader__.load({
             into ? 'dsh-context-cleaner-turn-into' : '',
             stays ? 'dsh-context-cleaner-turn-stays' : '',
           ].filter(name => name.length > 0).join(' ')
-          const section = h('section', { key: `turn-${turn.turn}`, className },
+          const rows = mode === 'simple'
+            ? [renderGroupRow(turn, `turn-${turn.turn}-group`, cut !== null)]
+            : turn.units.map((unit, index) =>
+              renderUnit(unit, `turn-${turn.turn}-${unit.id}-${index}`, cut !== null))
+          return h('section', { key: `turn-${turn.turn}`, className },
             h('header', { className: 'dsh-context-cleaner-turn-head' },
               h('span', { className: 'dsh-context-cleaner-turn-label' },
                 fmt(t('modal.turnLabel'), { turn: turn.turn })),
               tag === null ? null : h('span', { className: 'dsh-context-cleaner-tag' }, tag),
               canBranch ? renderBranchButton(turn) : null,
             ),
-            ...turn.units.map((unit, index) =>
-              renderUnit(unit, `turn-${turn.turn}-${unit.id}-${index}`, cut !== null)),
+            ...rows,
           )
-          if (!into || turn.turn !== cut.turn) return section
-          return h(React.Fragment, { key: `cut-${turn.turn}` }, section,
-            h('div', { className: 'dsh-context-cleaner-cut' }, t('branch.cutHere')))
         }
 
         /** Boundary sentence for the preview summary, or null for a middle cut. */
@@ -799,7 +884,7 @@ window.__ModuleLoader__.load({
           : h('div', { className: 'dsh-context-cleaner-body' },
             branchTurn === null ? null : renderBranchPreview(branchTurn),
             renderSystem(),
-            ...view.turns.map(turn => renderTurn(turn, branchTurn)),
+            ...renderTurnList(view.turns),
             listedUnits.length > 0 || foldTimes
               ? h('section', { className: 'dsh-context-cleaner-turn' },
                 h('header', { className: 'dsh-context-cleaner-turn-head' },
@@ -832,6 +917,19 @@ window.__ModuleLoader__.load({
               : h('div', { className: 'dsh-context-cleaner-empty' }, t('modal.empty')),
           )
 
+        /** Turns in the chosen order, with the branch cut line after the last kept turn. */
+        function renderTurnList(turns) {
+          const displayed = core.sortTurns(turns, order)
+          const cut = branchTurn
+          const cutAt = cut === null ? -1 : core.cutIndex(displayed, cut.turn)
+          const items = []
+          displayed.forEach((turn, index) => {
+            items.push(renderTurn(turn, cut))
+            if (index === cutAt) items.push(h('div', { key: 'branch-cut', className: 'dsh-context-cleaner-cut' }, t('branch.cutHere')))
+          })
+          return items
+        }
+
         const modal = h('div', {
           className: 'dsh-context-cleaner-overlay',
           role: 'dialog',
@@ -853,6 +951,28 @@ window.__ModuleLoader__.load({
             h('div', null,
               h('h2', { id: 'dsh-context-cleaner-title' }, t('modal.title')),
               h('p', null, t('modal.subtitle')),
+            ),
+            h('div', { className: 'dsh-context-cleaner-head-actions' },
+              h('div', {
+                className: 'dsh-context-cleaner-segment',
+                role: 'group',
+                'aria-label': t('mode.hint'),
+                title: t('mode.hint'),
+              }, ['simple', 'full'].map(value => h('button', {
+                key: value,
+                type: 'button',
+                'data-mode': value,
+                'aria-pressed': mode === value,
+                onClick: () => { if (mode !== value) setMode(value) },
+              }, t(`mode.${value}`)))),
+              h('button', {
+                type: 'button',
+                className: 'dsh-context-cleaner-sort',
+                'data-order': order,
+                title: t('order.hint'),
+                'aria-label': t('order.hint'),
+                onClick: () => setOrder(order === 'asc' ? 'desc' : 'asc'),
+              }, t(order === 'asc' ? 'order.toDesc' : 'order.toAsc')),
             ),
             h('button', {
               ref: closeRef,
