@@ -2,6 +2,49 @@ window.__ModuleLoader__.load({
   id: 'dsh-context-cleaner',
   chunk: 'client.core.js',
   factory() {
+    const DEFAULT_MODE = 'simple'
+    const DEFAULT_ORDER = 'asc'
+    const MODE_KEY = 'dsh-context-cleaner.mode'
+    const ORDER_KEY = 'dsh-context-cleaner.order'
+    const MODES = ['simple', 'full']
+    const ORDERS = ['asc', 'desc']
+
+    const HELP_KINDS = {
+      'agent-instructions': 'memory',
+      'runtime-context': 'runtime',
+      'skill-catalog': 'skills',
+      'time-context': 'time',
+    }
+
+    /** Read a remembered value, falling back when storage is unavailable or holds an unknown value. */
+    function readPreference(storage, key, allowed, fallback) {
+      try {
+        const value = storage?.getItem?.(key)
+        return allowed.includes(value) ? value : fallback
+      } catch {
+        return fallback
+      }
+    }
+
+    /** Remember a value; a failing storage is ignored. */
+    function writePreference(storage, key, value) {
+      try {
+        storage?.setItem?.(key, value)
+      } catch {
+        /* preferences are best-effort */
+      }
+    }
+
+    /** Read the remembered display mode. */
+    function readMode(storage) {
+      return readPreference(storage, MODE_KEY, MODES, DEFAULT_MODE)
+    }
+
+    /** Read the remembered turn order. */
+    function readOrder(storage) {
+      return readPreference(storage, ORDER_KEY, ORDERS, DEFAULT_ORDER)
+    }
+
     /** Toggle one unit id without mutating the previous set. */
     function toggleUnit(selected, unitId) {
       const next = new Set(selected)
@@ -104,7 +147,72 @@ window.__ModuleLoader__.load({
       return 'branch.error.failed'
     }
 
+    /** Turns in display order; ascending keeps the given array. */
+    function sortTurns(turns, order) {
+      return order === 'desc' ? [...turns].reverse() : turns
+    }
+
+    /** Index of the last displayed turn that enters the new session, or -1. */
+    function cutIndex(displayedTurns, cutTurn) {
+      let index = -1
+      displayedTurns.forEach((turn, position) => {
+        if (turn.turn <= cutTurn) index = position
+      })
+      return index
+    }
+
+    /** Merge the question and the reply of one turn into one selectable group. */
+    function groupTurnUnits(turn) {
+      const units = turn.units ?? []
+      const user = units.find(unit => unit.kind === 'user')
+      const reply = units.find(unit => unit.kind === 'assistant')
+      return {
+        ids: units.map(unit => unit.id),
+        tokens: units.reduce((sum, unit) => sum + (unit.tokens ?? 0), 0),
+        text: user?.text ?? '',
+        replyText: reply?.text ?? '',
+        stepCount: reply?.stepCount ?? 0,
+        toolCount: reply?.toolCount ?? 0,
+        toolTokens: reply?.toolTokens ?? 0,
+        selectable: units.length > 0 && units.every(unit => unit.selectable === true),
+      }
+    }
+
+    /** Select or clear every unit of one group as a whole. */
+    function toggleGroup(selected, ids) {
+      const next = new Set(selected)
+      const whole = ids.every(id => next.has(id))
+      for (const id of ids) {
+        if (whole) next.delete(id)
+        else next.add(id)
+      }
+      return next
+    }
+
+    /** Help entry keys for the context kinds present, in order of first appearance. */
+    function helpEntriesFor(units) {
+      const keys = []
+      for (const unit of units) {
+        const key = unit.kind === 'compaction' ? 'compaction' : HELP_KINDS[unit.sourceKind] ?? 'context'
+        if (!keys.includes(key)) keys.push(key)
+      }
+      return keys
+    }
+
     return {
+      DEFAULT_MODE,
+      DEFAULT_ORDER,
+      MODE_KEY,
+      ORDER_KEY,
+      readPreference,
+      writePreference,
+      readMode,
+      readOrder,
+      sortTurns,
+      cutIndex,
+      groupTurnUnits,
+      toggleGroup,
+      helpEntriesFor,
       toggleUnit,
       selectAll,
       clearSelection,
