@@ -468,7 +468,7 @@ window.__ModuleLoader__.load({
       skills: { sourceKind: 'skill-catalog' },
       time: { sourceKind: 'time-context' },
       compaction: { kind: 'compaction' },
-      context: {},
+      context: { kind: 'context' },
     }
 
     /** Resolve the plugin's translate function. */
@@ -504,9 +504,14 @@ window.__ModuleLoader__.load({
         const branchingRef = React.useRef(false)
         const closeRef = React.useRef(null)
         const selectedRef = React.useRef(selected)
+        const modeRef = React.useRef(mode)
+        const helpRef = React.useRef(null)
         React.useEffect(() => {
           selectedRef.current = selected
         }, [selected])
+        React.useEffect(() => {
+          modeRef.current = mode
+        }, [mode])
         const sessionId = props.sessionId ?? mainSessionId(ctx)
         const t = translator(ctx, props)
         const row = sessionId === undefined ? undefined : ctx.sessions?.list?.getSnapshot?.().byId?.[sessionId]
@@ -525,7 +530,10 @@ window.__ModuleLoader__.load({
             setView(result.view)
             const units = core.flattenUnits(result.view)
             const previous = selectedRef.current
-            const next = core.mergeSelection(previous, units)
+            const merged = core.mergeSelection(previous, units)
+            const next = modeRef.current === 'simple'
+              ? core.dropPartialGroups(merged, result.view.turns)
+              : merged
             if (previous.size > 0 && next.size < previous.size) setNotice(t('modal.partialSelection'))
             setSelected(next)
           } catch {
@@ -584,7 +592,7 @@ window.__ModuleLoader__.load({
           setLoading(true)
           setError(null)
           try {
-            const result = await post({ action: 'apply', sessionId, asOfSeq: view.asOfSeq, unitIds: [...selected] })
+            const result = await post({ action: 'apply', sessionId, asOfSeq: view.asOfSeq, unitIds: [...selected], mode })
             if (result.ok === true) {
               setConfirming(false)
               setSelected(new Set())
@@ -765,8 +773,8 @@ window.__ModuleLoader__.load({
             key,
             title: group.text,
             className: group.selectable === true
-              ? 'dsh-context-cleaner-row dsh-context-cleaner-row-readonly'
-              : 'dsh-context-cleaner-row',
+              ? 'dsh-context-cleaner-row'
+              : 'dsh-context-cleaner-row dsh-context-cleaner-row-readonly',
           },
           h('input', {
             key: 'check',
@@ -845,10 +853,21 @@ window.__ModuleLoader__.load({
           return null
         }
 
+        /** Fixed placement outside the scrolling body: below the button in the upper half of the viewport, above it otherwise. */
+        function helpPopoverStyle() {
+          const rect = helpRef.current?.getBoundingClientRect?.()
+          if (rect === undefined) return undefined
+          const right = Math.max(8, globalThis.innerWidth - rect.right)
+          return rect.top < globalThis.innerHeight / 2
+            ? { position: 'fixed', top: rect.bottom + 8, right }
+            : { position: 'fixed', bottom: globalThis.innerHeight - rect.top + 8, right }
+        }
+
         /** The hover help next to "other context": what each kind is and what removal does. */
         function renderHelp() {
           const entries = core.helpEntriesFor(view?.sessionUnits ?? [])
           return h('span', {
+            ref: helpRef,
             className: 'dsh-context-cleaner-help-wrap',
             onMouseEnter: () => setHelpOpen(true),
             onMouseLeave: () => setHelpOpen(false),
@@ -862,7 +881,12 @@ window.__ModuleLoader__.load({
               onBlur: () => setHelpOpen(false),
             }, '!'),
             helpOpen
-              ? h('div', { id: 'dsh-context-cleaner-help', role: 'tooltip', className: 'dsh-context-cleaner-popover' },
+              ? h('div', {
+                id: 'dsh-context-cleaner-help',
+                role: 'tooltip',
+                className: 'dsh-context-cleaner-popover',
+                style: helpPopoverStyle(),
+              },
                 h('div', { className: 'dsh-context-cleaner-popover-title' }, t('help.title')),
                 ...entries.map(key => h('div', { key, className: 'dsh-context-cleaner-popover-entry' },
                   h('span', { className: 'dsh-context-cleaner-badge', 'data-kind': key }, badgeOf(HELP_BADGES[key], t)),

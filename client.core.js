@@ -189,6 +189,18 @@ window.__ModuleLoader__.load({
       return next
     }
 
+    /** Drop the surviving half of any turn whose group is no longer complete. */
+    function dropPartialGroups(selected, turns) {
+      const next = new Set(selected)
+      for (const turn of turns ?? []) {
+        const ids = (turn.units ?? []).map(unit => unit.id)
+        const present = ids.filter(id => next.has(id))
+        if (present.length === 0 || present.length === ids.length) continue
+        for (const id of present) next.delete(id)
+      }
+      return next
+    }
+
     /** Help entry keys for the context kinds present, in order of first appearance. */
     function helpEntriesFor(units) {
       const keys = []
@@ -212,6 +224,7 @@ window.__ModuleLoader__.load({
       cutIndex,
       groupTurnUnits,
       toggleGroup,
+      dropPartialGroups,
       helpEntriesFor,
       toggleUnit,
       selectAll,

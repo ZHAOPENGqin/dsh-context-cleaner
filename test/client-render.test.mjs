@@ -68,13 +68,16 @@ function createReact(view, open, overrides = {}) {
       }]
     },
     useEffect: () => {},
-    useRef: (initial) => ({ current: initial ?? null }),
+    useRef: (initial) => ({ current: initial ?? { getBoundingClientRect: () => ({ ...fakeRect }) } }),
     Fragment: Symbol('Fragment'),
     setters,
+    reset: () => { index = 0 },
   }
 }
 
-function loadComponent(view, open = true, overrides = {}, storage = undefined) {
+let fakeRect = { top: 200, bottom: 218, left: 600, right: 618 }
+
+function loadComponent(view, open = true, overrides = {}, storage = undefined, fetchImpl = undefined) {
   const React = createReact(view, open, overrides)
   let definition
   const window = { __ModuleLoader__: { load: (value) => { definition = value } } }
@@ -82,10 +85,12 @@ function loadComponent(view, open = true, overrides = {}, storage = undefined) {
     window,
     document: {},
     console,
-    fetch: async () => ({ ok: true, json: async () => ({}) }),
+    fetch: fetchImpl ?? (async () => ({ ok: true, json: async () => ({}) })),
     setTimeout,
     clearTimeout,
     localStorage: storage,
+    innerHeight: 900,
+    innerWidth: 1200,
   }, { filename: 'client.js' })
 
   const core = {
@@ -108,6 +113,7 @@ function loadComponent(view, open = true, overrides = {}, storage = undefined) {
     cutIndex: realCore.cutIndex,
     groupTurnUnits: realCore.groupTurnUnits,
     toggleGroup: realCore.toggleGroup,
+    dropPartialGroups: realCore.dropPartialGroups,
     readPreference: realCore.readPreference,
     writePreference: realCore.writePreference,
     readMode: realCore.readMode,
@@ -131,7 +137,16 @@ function loadComponent(view, open = true, overrides = {}, storage = undefined) {
   const ctx = {
     effect: (callback) => callback(),
     locale: { register: () => () => {}, bind: () => undefined },
-    slots: { inject: (name, callback) => callback(), register: (options, value) => { component = value; return () => {} } },
+    slots: {
+      inject: (name, callback) => callback(),
+      register: (options, value) => {
+        component = (props) => {
+          React.reset()
+          return value(props)
+        }
+        return () => {}
+      },
+    },
     sessions: { list: { getSnapshot: () => ({ byId: { s1: { origin: 'main' } } }) }, fork: async () => 'child-1' },
     uiSession: {},
     uiWorkspace: { openSession: () => {} },
@@ -624,4 +639,75 @@ test('no help icon without other-context rows', async () => {
   await module.apply(ctx)
   const tree = component()({ sessionId: 's1', t: (key) => key })
   assert.equal(findNode(tree, node => node.props?.className === 'dsh-context-cleaner-help'), undefined)
+})
+
+test('a selectable simple-mode row is not styled as read-only', async () => {
+  const view = makeView({ turns: [twoTurns()[0]] })
+  const { module, ctx, component } = loadComponent(view)
+  await module.apply(ctx)
+  const tree = component()({ sessionId: 's1', t: (key) => key })
+  const rows = collectNodes(tree, node => node.props?.className?.startsWith('dsh-context-cleaner-row'))
+    .filter(node => collectStrings(node).join('|').includes('modal.kind.group'))
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].props.className, 'dsh-context-cleaner-row')
+})
+
+test('the apply request carries the display mode', async () => {
+  const bodies = []
+  const fetchImpl = async (_url, init) => {
+    bodies.push(JSON.parse(init.body))
+    return { ok: false, json: async () => ({ ok: false, code: 'internal' }) }
+  }
+  const view = makeView({ turns: twoTurns() })
+  const { module, ctx, component } = loadComponent(view, true, { 5: new Set([11, 12]), 6: true }, undefined, fetchImpl)
+  await module.apply(ctx)
+  findNode(component()({ sessionId: 's1', t: (key) => key }), node => node.props?.className === 'dsh-context-cleaner-danger').props.onClick()
+  await settle()
+  assert.deepEqual(bodies[0], { action: 'apply', sessionId: 's1', asOfSeq: 42, unitIds: [11, 12], mode: 'simple' })
+})
+
+test('a refresh that breaks a selected group drops the remaining half in simple mode', async () => {
+  const [question, reply] = twoTurns()[0].units
+  const refreshed = makeView({ turns: [{ ...twoTurns()[0], units: [question, { ...reply, selectable: false }] }] })
+  const fetchImpl = async () => ({ ok: true, json: async () => ({ ok: true, view: refreshed }) })
+  const view = makeView({ turns: twoTurns() })
+  const { module, ctx, component, setters } = loadComponent(view, true, { 5: new Set([11, 12]) }, undefined, fetchImpl)
+  await module.apply(ctx)
+  const tree = component()({ sessionId: 's1', t: (key) => key })
+  collectNodes(tree, node => node.props?.className === 'dsh-context-cleaner-link')
+    .find(node => collectStrings(node).join('') === 'modal.refresh').props.onClick()
+  await settle()
+  assert.deepEqual([...setters[5]], [])
+})
+
+const settle = () => new Promise(resolve => setTimeout(resolve, 0))
+
+test('the generic help entry uses the generic context badge', async () => {
+  const view = makeView({
+    memory: null,
+    sessionUnits: [{ id: 31, kind: 'context', sourceKind: 'some-future-context', text: 'x', tokens: 1, selectable: true }],
+  })
+  const open = helpTree(view, true)
+  await open.module.apply(open.ctx)
+  const popover = findNode(open.component()({ sessionId: 's1', t: (key) => key }), node => node.props?.role === 'tooltip')
+  const badges = collectNodes(popover, node => node.props?.className === 'dsh-context-cleaner-badge')
+  assert.deepEqual(collectStrings(badges[0]), ['modal.kind.context'])
+})
+
+test('the help popover is positioned against the viewport when the button rect is known', async () => {
+  const view = makeView({ sessionUnits: [
+    makeView().sessionUnits[0],
+    { id: 21, kind: 'context', sourceKind: 'skill-catalog', text: 'skills', tokens: 50, selectable: true },
+  ] })
+  const open = helpTree(view, true)
+  await open.module.apply(open.ctx)
+  const popoverOf = () => findNode(open.component()({ sessionId: 's1', t: (key) => key }), node => node.props?.role === 'tooltip')
+  fakeRect = { top: 200, bottom: 218, left: 600, right: 618 }
+  const below = popoverOf()
+  assert.equal(below.props.style.position, 'fixed')
+  assert.equal(below.props.style.top, 226)
+  fakeRect = { top: 700, bottom: 718, left: 600, right: 618 }
+  const above = popoverOf()
+  assert.equal(above.props.style.bottom, 208)
+  fakeRect = { top: 200, bottom: 218, left: 600, right: 618 }
 })
