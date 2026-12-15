@@ -9,6 +9,7 @@ import {
   planRemovals,
   planSeqs,
   buildReplacementInputs,
+  findPartialTurns,
 } from '../context-core.js'
 
 function ev(seq, type, data, extra = {}) {
@@ -544,6 +545,17 @@ test('planSeqs skips seqs that are no longer in the surface', () => {
   const plan = planSeqs(state, [1, 999])
   assert.deepEqual(plan.runs[0].seqs, [1])
   assert.equal(plan.removedNodes, 1)
+})
+
+test('findPartialTurns reports turns selected by half', () => {
+  let state = createInitialState()
+  state = applyEvent(state, ev(0, 'turn/start', { turn: 1 }))
+  state = applyEvent(state, surface(1, 'user/message', userMessage('u1', 'hello')))
+  state = applyEvent(state, assistantEvent(2, 1, 1, 'a1', [{ type: 'text', text: 'reply' }]))
+  const view = buildView(state)
+  assert.deepEqual(findPartialTurns(view, [1]), [1])
+  assert.deepEqual(findPartialTurns(view, [1, 2]), [])
+  assert.deepEqual(findPartialTurns(view, [2, 999]), [1])
 })
 
 test('turn-less units use the last known turn and step', () => {

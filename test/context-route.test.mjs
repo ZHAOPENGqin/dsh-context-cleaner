@@ -324,3 +324,51 @@ test('a sync request is no longer an action', async () => {
   assert.equal(response.status, 400)
   assert.equal(json.code, 'invalid-action')
 })
+
+test('apply in simple mode rejects a half-selected turn and accepts a whole one', async () => {
+  const state = applyState()
+  const half = appendableAgent(state)
+  const rejected = await post(handlerFor({ state, agent: half.agent }), {
+    action: 'apply',
+    sessionId: 's1',
+    asOfSeq: 3,
+    unitIds: [2],
+    mode: 'simple',
+  })
+  assert.equal(rejected.response.status, 400)
+  assert.equal(rejected.json.code, 'invalid-selection')
+  assert.equal(half.appended.length, 0)
+
+  const whole = appendableAgent(state)
+  const accepted = await post(handlerFor({ state, agent: whole.agent }), {
+    action: 'apply',
+    sessionId: 's1',
+    asOfSeq: 3,
+    unitIds: [2, 3],
+    mode: 'simple',
+  })
+  assert.equal(accepted.json.ok, true)
+  assert.equal(whole.appended.length, 1)
+})
+
+test('apply without mode behaves as full and rejects an unknown mode', async () => {
+  const state = applyState()
+  const full = appendableAgent(state)
+  const legacy = await post(handlerFor({ state, agent: full.agent }), {
+    action: 'apply',
+    sessionId: 's1',
+    asOfSeq: 3,
+    unitIds: [2],
+  })
+  assert.equal(legacy.json.ok, true)
+
+  const bad = await post(handlerFor({ state, agent: appendableAgent(state).agent }), {
+    action: 'apply',
+    sessionId: 's1',
+    asOfSeq: 3,
+    unitIds: [2],
+    mode: 'turbo',
+  })
+  assert.equal(bad.response.status, 400)
+  assert.equal(bad.json.code, 'invalid-body')
+})

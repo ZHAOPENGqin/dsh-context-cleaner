@@ -556,6 +556,17 @@ export function flattenUnits(view) {
   return units
 }
 
+/** Turn numbers whose grouped units are only partly selected. */
+export function findPartialTurns(view, unitIds) {
+  const selected = unitIds instanceof Set ? unitIds : new Set(unitIds)
+  const partial = []
+  for (const turn of view.turns) {
+    const chosen = turn.units.filter(unit => selected.has(unit.id)).length
+    if (chosen > 0 && chosen < turn.units.length) partial.push(turn.turn)
+  }
+  return partial
+}
+
 /**
  * Group selected surface seqs into contiguous runs. Unknown seqs and
  * non-selectable nodes end the current run; they are never shadowed.

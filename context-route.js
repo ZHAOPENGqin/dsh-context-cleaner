@@ -10,11 +10,13 @@ import {
   buildView,
   planRemovals,
   buildReplacementInputs,
+  findPartialTurns,
   ContextCleanerError,
 } from './context-core.js'
 
 const ROUTE = '/api/context-cleaner'
 const MAX_UNITS = 5000
+const MODES = new Set(['simple', 'full'])
 
 /** A route failure with a stable JSON code and HTTP status. */
 class HttpError extends Error {
@@ -106,6 +108,10 @@ export function createContextCleanerHandler({ agents, sessions, projection, logg
       || !unitIds.every(id => Number.isSafeInteger(id) && id >= 0)) {
       throw new HttpError(400, 'invalid-body', 'unitIds must be an array of non-negative integers')
     }
+    const mode = body.mode ?? 'full'
+    if (!MODES.has(mode)) {
+      throw new HttpError(400, 'invalid-body', 'mode must be simple or full')
+    }
 
     const agent = agents.get(sessionId)
     if (agent === undefined) {
@@ -119,6 +125,9 @@ export function createContextCleanerHandler({ agents, sessions, projection, logg
     const stateAsOf = state.asOfSeq === -1 ? null : state.asOfSeq
     if (stateAsOf !== asOfSeq) {
       throw new HttpError(409, 'stale', 'the session changed since the list was read')
+    }
+    if (mode === 'simple' && findPartialTurns(buildView(state), unitIds).length > 0) {
+      throw new HttpError(400, 'invalid-selection', 'simple mode removes whole turns')
     }
 
     const plan = planRemovals(state, unitIds)
